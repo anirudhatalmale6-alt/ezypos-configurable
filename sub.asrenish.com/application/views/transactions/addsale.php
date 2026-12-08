@@ -558,12 +558,18 @@
             if(!pmId) return;
             var pmName = $('#pm_select option:selected').text();
             addedPmIds.push(pmId);
-            var row = '<div class="form-group row pm-dynamic-row" data-pmid="'+pmId+'">'+
+            // The card machine reference is typed here, beside the amount, as
+            // the payment is taken - it used to be asked for in a popup only
+            // after Save was pressed.
+            var row = '<div class="form-group row pm-dynamic-row" data-pmid="'+pmId+'" data-pmname="'+$('<div>').text(pmName).html()+'">'+
                 '<label class="col-4 col-form-label">'+pmName+':</label>'+
-                '<div class="col-6">'+
+                '<div class="col-3" style="padding-right:4px;">'+
                 '<input class="form-control DecimalFix pm-amount-input" type="text" placeholder="0.00" data-pmid="'+pmId+'">'+
                 '</div>'+
-                '<div class="col-2">'+
+                '<div class="col-4" style="padding-left:4px;padding-right:4px;">'+
+                '<input class="form-control pm-ref-input" type="text" placeholder="Reference no" data-pmid="'+pmId+'" maxlength="100">'+
+                '</div>'+
+                '<div class="col-1" style="padding-left:0;">'+
                 '<button type="button" class="btn btn-sm btn-danger pm-remove-btn" style="margin-top:5px;"><i class="fa fa-times"></i></button>'+
                 '</div>'+
                 '</div>';
@@ -1303,32 +1309,26 @@ var chequeHTML ='<div id="chequeDIV">'+
             }
 
             if((rows>1 || hasGvRows)&&custID>0&&cashvalue>=0){
-                // Check if card payments were used — if so, show card ref popup
-                var pmPaymentsForRef = [];
-                $('.pm-amount-input').each(function(){
-                    var amt = parseFloat($(this).val());
-                    if(!isNaN(amt) && amt > 0){
-                        var pmid = $(this).data('pmid');
-                        var pmname = $(this).closest('.form-group').find('label').first().text().replace(':','').trim();
-                        pmPaymentsForRef.push({pm_id: pmid, amount: amt, name: pmname, card_ref: ''});
-                    }
+                // Every payment method with an amount needs its reference, typed
+                // in the box beside it. Checked here, before anything is saved -
+                // the popup that used to ask for them after Save is gone.
+                var pmPaymentsForRef = [], missingRef = null;
+                $('#dynamic_pm_container .pm-dynamic-row').each(function(){
+                    var amt = parseFloat($(this).find('.pm-amount-input').val());
+                    if(isNaN(amt) || amt <= 0) return;
+                    var $ref = $(this).find('.pm-ref-input');
+                    var ref = $.trim($ref.val() || '');
+                    if(!ref){ $ref.css('border-color','red'); if(!missingRef) missingRef = {el: $ref, name: $(this).data('pmname')}; return; }
+                    $ref.css('border-color','');
+                    pmPaymentsForRef.push({pm_id: $(this).data('pmid'), amount: amt, name: $(this).data('pmname'), card_ref: ref});
                 });
-
-                if(pmPaymentsForRef.length > 0 && !cardRefsConfirmed){
-                    // Show card reference popup
-                    var html = '';
-                    for(var r=0; r<pmPaymentsForRef.length; r++){
-                        html += '<div class="form-group">';
-                        html += '<label><strong>'+pmPaymentsForRef[r].name+'</strong> - LKR '+pmPaymentsForRef[r].amount.toFixed(2)+'</label>';
-                        html += '<input type="text" class="form-control card-ref-input" data-idx="'+r+'" placeholder="Card machine reference/bill ID">';
-                        html += '</div>';
-                    }
-                    $('#cardRefFields').html(html);
-                    pendingCardRefs = pmPaymentsForRef;
-                    $('#cardRefModal').modal({backdrop:'static',keyboard:false});
+                if(missingRef){
+                    swal({type:'warning', title:'Reference number needed',
+                          text:'Enter the reference number for the ' + missingRef.name + ' payment, in the box beside its amount.'});
+                    missingRef.el.focus();
                     return;
                 }
-                cardRefsConfirmed = false;
+                pendingCardRefs = pmPaymentsForRef;
 
                 if($("#cheque").is(':checked')) {
                     if(ChqFormsubmittd==true){
@@ -1839,7 +1839,10 @@ var chequeHTML ='<div id="chequeDIV">'+
                     {  // get the print window
                         var horizontal = Math.floor(window.innerWidth/2);
                         var left=horizontal-200;
-                        var rurl="<?= base_url('Sales/print_inv')?>/"+sale_ID;
+                        // ?auto=1: the bill prints the moment it opens and the window
+                        // closes when printing is done. With Chrome started with
+                        // --kiosk-printing that is silent - no preview at all.
+                        var rurl="<?= base_url('Sales/print_inv')?>/"+sale_ID+"?auto=1";
                         console.log(rurl);
                         window.open(rurl, "_blank", "toolbar=yes,scrollbars=yes,resizable=yes,top=40,left="+left+",width=400,height=600");
                         // The bill only goes out by SMS when the cashier pressed

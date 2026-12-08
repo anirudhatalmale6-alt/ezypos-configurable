@@ -219,6 +219,15 @@
                     $("#printBtn").hide();
                 });
             });
+            // Opened straight after a sale (?auto=1): print at once, and close the
+            // window when printing is done, so the cashier never has to touch it.
+            // Chrome started with --kiosk-printing prints to the default printer
+            // without showing the preview at all. A reprint (no ?auto) still
+            // waits for the Print button.
+            if (/[?&]auto=1/.test(location.search)) {
+                window.onafterprint = function(){ setTimeout(function(){ window.close(); }, 300); };
+                window.onload = function(){ setTimeout(function(){ $("#printBtn").hide(); window.print(); }, 250); };
+            }
         </script>
     </body>
 </html>
